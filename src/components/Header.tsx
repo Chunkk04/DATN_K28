@@ -13,23 +13,6 @@ interface HeaderProps {
 }
 
 export const Header = ({ user, onLogout, onNavigate, activePath, children }: HeaderProps) => {
-  const [dbRole, setDbRole] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (user?.id) {
-      import('../lib/supabase').then(({ supabase }) => {
-        supabase.from('profiles').select('role').eq('id', user.id).single()
-          .then(({ data, error }) => {
-             if (!error && data) setDbRole(data.role);
-          });
-      });
-    } else {
-      setDbRole(null);
-    }
-  }, [user?.id]);
-
-  const currentRole = dbRole || user?.user_metadata?.role;
-
   return (
     <header className="sticky top-0 z-50 w-full border-b border-slate-200 bg-white/80 backdrop-blur-md px-4 md:px-10 py-3">
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
@@ -62,7 +45,7 @@ export const Header = ({ user, onLogout, onNavigate, activePath, children }: Hea
             >
               Liên hệ
             </a>
-            {currentRole === 'landlord' && (
+            {user?.user_metadata?.role === 'landlord' && (
               <a 
                 className={`text-sm ${activePath === 'manage' ? 'font-bold text-primary border-b-2 border-primary pb-1' : 'font-semibold text-slate-600 hover:text-primary transition-colors'}`} 
                 href="#"
@@ -71,7 +54,7 @@ export const Header = ({ user, onLogout, onNavigate, activePath, children }: Hea
                 Quản lý
               </a>
             )}
-            {currentRole === 'tenant' && (
+            {user?.user_metadata?.role === 'tenant' && (
               <a 
                 className={`text-sm ${activePath === 'tenant' ? 'font-bold text-primary border-b-2 border-primary pb-1' : 'font-semibold text-slate-600 hover:text-primary transition-colors'}`} 
                 href="#"
@@ -80,7 +63,7 @@ export const Header = ({ user, onLogout, onNavigate, activePath, children }: Hea
                 Phòng của tôi
               </a>
             )}
-            {currentRole === 'admin' && (
+            {user?.user_metadata?.role === 'admin' && (
               <a 
                 className={`text-sm ${activePath === 'admin' ? 'font-bold text-primary border-b-2 border-primary pb-1' : 'font-semibold text-slate-600 hover:text-primary transition-colors'}`} 
                 href="#"

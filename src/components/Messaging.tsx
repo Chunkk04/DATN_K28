@@ -38,11 +38,15 @@ const Messaging: React.FC<MessagingProps> = ({ user, role, initialActiveChat }) 
     if (!user) return;
     
     const fetchConversations = async () => {
-      let { data, error } = await supabase
-        .from('conversations')
-        .select('id, updated_at, landlord_id, tenant_id')
-        .or(`landlord_id.eq.${user.id},tenant_id.eq.${user.id}`)
-        .order('updated_at', { ascending: false });
+      let query = supabase.from('conversations').select('id, updated_at, landlord_id, tenant_id');
+
+      if (role === 'landlord') {
+        query = query.eq('landlord_id', user.id);
+      } else {
+        query = query.eq('tenant_id', user.id);
+      }
+
+      const { data, error } = await query.order('updated_at', { ascending: false });
 
       if (error) {
         console.error('Lỗi khi tải danh sách chat:', error);
@@ -50,7 +54,7 @@ const Messaging: React.FC<MessagingProps> = ({ user, role, initialActiveChat }) 
 
       if (data) {
         // Collect counterpart IDs to fetch profiles
-        const targetIds = data.map((c: any) => c.landlord_id === user.id ? c.tenant_id : c.landlord_id);
+        const targetIds = data.map((c: any) => role === 'landlord' ? c.tenant_id : c.landlord_id);
         
         let profileMap: Record<string, any> = {};
         if (targetIds.length > 0) {
@@ -67,7 +71,7 @@ const Messaging: React.FC<MessagingProps> = ({ user, role, initialActiveChat }) 
         }
 
         setConversations(data.map((c: any) => {
-          const targetId = c.landlord_id === user.id ? c.tenant_id : c.landlord_id;
+          const targetId = role === 'landlord' ? c.tenant_id : c.landlord_id;
           const userProfile = profileMap[targetId];
           
           return {
@@ -80,13 +84,9 @@ const Messaging: React.FC<MessagingProps> = ({ user, role, initialActiveChat }) 
             lastMessage: 'Nhấn để xem tin nhắn...'
           };
         }));
-        // 4. Nếu có initialActiveChat, ưu tiên nó. Nếu chưa có activeChat nào, chọn chat đầu tiên.
-        if (data.length > 0) {
-          if (initialActiveChat) {
-            setActiveChat(initialActiveChat);
-          } else if (!activeChat) {
-            setActiveChat(data[0].id);
-          }
+        // Nếu chưa có activeChat, tự động chọn chat đầu tiên
+        if (data.length > 0 && !activeChat && !initialActiveChat) {
+          setActiveChat(data[0].id);
         }
       }
     };
