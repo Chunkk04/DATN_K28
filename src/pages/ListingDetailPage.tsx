@@ -2,26 +2,24 @@ import React, { useState, useEffect } from 'react';
 import { Header } from '../components/Header';
 import { Footer } from '../components/Footer';
 import { User } from '@supabase/supabase-js';
-import {
-  MapPin,
-  Home,
-  Maximize,
-  Banknote,
-  Phone,
-  MessageCircle,
-  ShieldCheck,
-  CheckCircle2,
-  Zap,
+import { 
+  MapPin, 
+  Home, 
+  Maximize, 
+  Banknote, 
+  Phone, 
+  MessageCircle, 
+  ShieldCheck, 
+  CheckCircle2, 
+  Zap, 
   Droplets,
   Wifi,
   Wind,
   ParkingCircle,
   Cctv,
-  Loader2,
-  AlertTriangle
+  Loader2
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { useToast } from '../context/ToastContext';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import L from 'leaflet';
 
@@ -48,20 +46,16 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
   const [mapLoading, setMapLoading] = useState(false);
 
-  // Report State
-  const [showReportModal, setShowReportModal] = useState(false);
-  const [reportReason, setReportReason] = useState('');
-  const [isReporting, setIsReporting] = useState(false);
-
-  const { showToast } = useToast();
-
   const handleStartMessage = async () => {
-    showToast('Vui lòng đăng nhập để liên hệ chủ nhà!', 'warning');
+    if (!user) {
+      onNavigate('login');
+      return;
+    }
 
     if (!listing?.owner_id) {
-      // if we don't have the real owner_id (e.g., using mock data), we can't create a real chat
-      alert("Chức năng này yêu cầu dữ liệu chủ trọ từ hệ thống.");
-      return;
+       // if we don't have the real owner_id (e.g., using mock data), we can't create a real chat
+       alert("Chức năng này yêu cầu dữ liệu chủ trọ từ hệ thống.");
+       return;
     }
 
     setMessagingAction(true);
@@ -103,59 +97,17 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
             sender_id: user.id,
             content: messageContent
           });
-
+          
         await supabase.from('conversations').update({ updated_at: new Date() }).eq('id', conversationId);
 
-        // 4. Lấy role của user để điều hướng đúng Portal
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-
-        const role = profile?.role || 'tenant';
-        const targetPage = (role === 'landlord' || role === 'admin') ? 'manage' : 'tenant';
-
-        onNavigate(targetPage, { tab: 'messages', activeChat: conversationId });
+        // 4. Navigate to tenant portal with the conversation active
+        onNavigate('tenant', { tab: 'messages', activeChat: conversationId });
       }
     } catch (error) {
       console.error('Error starting conversation:', error);
       alert('Đã có lỗi xảy ra khi bắt đầu cuộc trò chuyện.');
     } finally {
       setMessagingAction(false);
-    }
-  };
-
-  const handleSubmitReport = async () => {
-    showToast('Vui lòng đăng nhập để liên hệ chủ nhà!', 'warning');
-
-    if (!reportReason.trim()) {
-      alert("Vui lòng nhập lý do báo cáo.");
-      return;
-    }
-
-    setIsReporting(true);
-    try {
-      const { error } = await supabase
-        .from('reports')
-        .insert({
-          reporter_id: user.id,
-          target_id: listing.id,
-          target_type: 'listing',
-          reason: reportReason,
-          status: 'pending'
-        });
-
-      if (error) throw error;
-
-      showToast('Báo cáo đã được gửi cho quản trị viên xử lý.', 'success');
-      setShowReportModal(false);
-      setReportReason('');
-    } catch (error: any) {
-      console.error('Error submitting report:', error);
-      showToast('Lỗi khi gửi báo cáo: ' + error.message, 'error');
-    } finally {
-      setIsReporting(false);
     }
   };
 
@@ -200,7 +152,7 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
             .select('*')
             .eq('id', params.id)
             .single();
-
+            
           let landlordData = mockListing.landlord;
 
           if (data && data.owner_id) {
@@ -209,14 +161,14 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
               .select('*')
               .eq('id', data.owner_id)
               .single();
-
+              
             if (profile) {
               landlordData = {
                 name: profile.full_name || mockListing.landlord.name,
                 phone: profile.phone || mockListing.landlord.phone,
                 avatar: profile.avatar_url || mockListing.landlord.avatar,
-                joinDate: profile.created_at
-                  ? `Tháng ${new Date(profile.created_at).getMonth() + 1}, ${new Date(profile.created_at).getFullYear()}`
+                joinDate: profile.created_at 
+                  ? `Tháng ${new Date(profile.created_at).getMonth() + 1}, ${new Date(profile.created_at).getFullYear()}` 
                   : mockListing.landlord.joinDate
               };
             }
@@ -356,13 +308,13 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Main Content - Left Side */}
           <div className="lg:col-span-2 space-y-8">
-
+            
             {/* Image Gallery */}
             <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
               <div className="aspect-video w-full rounded-xl overflow-hidden bg-gray-100 mb-4 relative">
-                <img
-                  src={listing.images[activeImage]}
-                  alt={listing.title}
+                <img 
+                  src={listing.images[activeImage]} 
+                  alt={listing.title} 
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-sm px-3 py-1 rounded-full text-sm font-medium text-indigo-700 flex items-center shadow-sm">
@@ -372,11 +324,12 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
               </div>
               <div className="grid grid-cols-4 gap-4">
                 {listing.images.map((img: string, idx: number) => (
-                  <button
+                  <button 
                     key={idx}
                     onClick={() => setActiveImage(idx)}
-                    className={`aspect-video rounded-lg overflow-hidden border-2 transition-all ${activeImage === idx ? 'border-indigo-600 opacity-100' : 'border-transparent opacity-70 hover:opacity-100'
-                      }`}
+                    className={`aspect-video rounded-lg overflow-hidden border-2 transition-all ${
+                      activeImage === idx ? 'border-indigo-600 opacity-100' : 'border-transparent opacity-70 hover:opacity-100'
+                    }`}
                   >
                     <img src={img} alt="" className="w-full h-full object-cover" />
                   </button>
@@ -393,7 +346,7 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
                 <MapPin className="w-5 h-5 mr-2 mt-0.5 flex-shrink-0 text-gray-400" />
                 <span>{listing.street ? `${listing.street}, ` : ''}{listing.location}</span>
               </div>
-
+              
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-6 border-y border-gray-100">
                 <div>
                   <div className="text-sm text-gray-500 mb-1 flex items-center"><Banknote className="w-4 h-4 mr-1" />Mức giá</div>
@@ -418,12 +371,12 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
             <div className="bg-gradient-to-br from-indigo-50 to-blue-50 rounded-2xl p-6 shadow-sm border border-indigo-100 relative overflow-hidden">
               {/* Decorative background element */}
               <div className="absolute -right-10 -top-10 w-40 h-40 bg-indigo-100 rounded-full blur-3xl opacity-50"></div>
-
+              
               <h3 className="text-lg font-bold text-indigo-900 mb-4 flex items-center">
                 <Zap className="w-5 h-5 mr-2 text-indigo-600" />
                 Chi phí phụ & Phân tích rủi ro
               </h3>
-
+              
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 relative z-10">
                 <div className="bg-white/70 backdrop-blur-sm p-4 rounded-xl border border-white">
                   <div className="flex items-center text-gray-600 text-sm mb-2">
@@ -444,7 +397,7 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
                   <div className="font-semibold text-gray-900">{new Intl.NumberFormat('vi-VN').format(listing.service_fee)} ₫/tháng</div>
                 </div>
               </div>
-
+              
               {/* Placeholder for future AI analysis visualization */}
               <div className="mt-4 p-3 bg-white/60 rounded-lg text-sm text-indigo-800 flex items-start">
                 <div className="bg-indigo-100 p-1.5 rounded-md mr-3 flex-shrink-0">
@@ -531,7 +484,7 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
           {/* Sidebar - Right Side */}
           <div className="lg:col-span-1">
             <div className="lg:sticky lg:top-24 space-y-6">
-
+              
               {/* Landlord Card */}
               <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 text-center">
                 <div className="w-20 h-20 mx-auto rounded-full overflow-hidden border-2 border-indigo-100 mb-4">
@@ -539,13 +492,13 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
                 </div>
                 <h3 className="text-lg font-bold text-gray-900 mb-1">{listing.landlord.name}</h3>
                 <p className="text-sm text-gray-500 mb-4">Tham gia từ {listing.landlord.joinDate}</p>
-
+                
                 <div className="space-y-3">
                   <button className="w-full flex items-center justify-center py-3 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium transition-colors">
                     <Phone className="w-5 h-5 mr-2" />
                     {listing.landlord.phone}
                   </button>
-                  <button
+                  <button 
                     onClick={handleStartMessage}
                     disabled={messagingAction}
                     className="w-full flex items-center justify-center py-3 px-4 bg-green-50 hover:bg-green-100 text-green-700 rounded-xl font-medium transition-colors disabled:opacity-50"
@@ -565,76 +518,20 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
               {/* Safety Tips */}
               <div className="bg-orange-50 rounded-2xl p-6 border border-orange-100">
                 <h4 className="flex items-center font-bold text-orange-800 mb-3">
-                  <ShieldAlert className="w-5 h-5 mr-2" />
+                  <ShieldAlert className="w-5 h-5 mr-2" /> 
                   Lưu ý an toàn
                 </h4>
                 <ul className="text-sm text-orange-800/80 space-y-2 list-disc list-inside">
+                  <li>Không chuyển tiền cọc khi chưa xem phòng trực tiếp.</li>
+                  <li>Kiểm tra giấy tờ tùy thân của người cho thuê.</li>
                   <li>Đọc kỹ hợp đồng trước khi ký.</li>
                 </ul>
               </div>
-
-              {/* Report Button */}
-              <button
-                onClick={() => user ? setShowReportModal(true) : onNavigate('login')}
-                className="w-full flex items-center justify-center py-2 text-sm text-gray-500 hover:text-red-600 transition-colors font-medium border border-gray-200 border-dashed rounded-xl hover:border-red-200 hover:bg-red-50"
-              >
-                <AlertTriangle className="w-4 h-4 mr-2" />
-                Báo cáo bài đăng này
-              </button>
 
             </div>
           </div>
         </div>
       </main>
-
-      {/* Report Modal */}
-      {showReportModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
-            <div className="p-6 border-b border-gray-100 flex justify-between items-center">
-              <h3 className="text-xl font-bold text-gray-900 flex items-center">
-                <AlertTriangle className="w-6 h-6 text-red-500 mr-2" />
-                Báo cáo vi phạm
-              </h3>
-              <button onClick={() => setShowReportModal(false)} className="text-gray-400 hover:text-gray-600">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-gray-600">
-                Hãy cho chúng tôi biết vấn đề bạn gặp phải với tin đăng này. Chúng tôi sẽ xem xét và xử lý sớm nhất có thể.
-              </p>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-2">Lý do báo cáo</label>
-                <textarea
-                  className="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none min-h-[120px]"
-                  placeholder="Ví dụ: Thông tin không đúng sự thật, lừa đảo, hình ảnh không đúng..."
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="p-6 bg-gray-50 flex gap-3 justify-end">
-              <button
-                onClick={() => setShowReportModal(false)}
-                className="px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 rounded-lg transition-colors"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={handleSubmitReport}
-                disabled={isReporting}
-                className="px-6 py-2 text-sm font-bold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors flex items-center shadow-md shadow-red-200"
-              >
-                {isReporting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                Gửi báo cáo
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       <Footer />
     </div>
@@ -643,5 +540,5 @@ export const ListingDetailPage = ({ onNavigate, user, onLogout, params }: Listin
 
 // Simple Mock component to fix Missing Icon import
 const ShieldAlert = ({ className }: { className?: string }) => (
-  <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M12 8v4" /><path d="M12 16h.01" /></svg>
+  <svg className={className} xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
 );

@@ -55,8 +55,7 @@ export const SearchPage = ({ onNavigate, user, onLogout, initialParams }: Search
       let query = supabase
         .from('listings')
         .select('*')
-        .eq('is_active', true)
-        .eq('approval_status', 'approved');
+        .eq('is_active', true);
 
       if (searchLocation && searchLocation !== '') {
         query = query.ilike('location', `%${searchLocation}%`);

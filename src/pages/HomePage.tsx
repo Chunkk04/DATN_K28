@@ -55,7 +55,6 @@ export const HomePage = ({
         .from('listings')
         .select('*')
         .eq('is_active', true)
-        .eq('approval_status', 'approved')
         .order('created_at', { ascending: false })
         .limit(8);
 

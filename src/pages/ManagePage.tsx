@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
+import { motion, AnimatePresence } from 'motion/react';
 import { Header } from '../components/Header';
-import { Footer } from '../components/Footer';
 import Messaging from '../components/Messaging';
 import { supabase } from '../lib/supabase';
-import { useToast } from '../context/ToastContext';
 import { 
   LayoutDashboard, 
   Home as HomeIcon, 
@@ -55,27 +53,25 @@ import {
   Eye,
   EyeOff,
   BadgeCheck,
-  ShoppingCart,
+  X,
+  Sparkles,
+  ArrowLeft,
   Trash2,
-  Edit
+  Zap,
+  Droplets,
+  ShieldCheck,
+  Wrench
 } from 'lucide-react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 
 interface ManagePageProps {
-  onNavigate: (page: string, params?: any) => void;
+  onNavigate: (page: string) => void;
   user: SupabaseUser | null;
   onLogout: () => void;
-  initialParams?: any;
 }
 
-export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: ManagePageProps) => {
-  const [activeTab, setActiveTab] = useState(initialParams?.tab || 'overview');
-
-  useEffect(() => {
-    if (initialParams?.tab) {
-      setActiveTab(initialParams.tab);
-    }
-  }, [initialParams]);
+export const ManagePage = ({ onNavigate, user, onLogout }: ManagePageProps) => {
+  const [activeTab, setActiveTab] = useState('overview');
   const [roomFilter, setRoomFilter] = useState('all');
   const [contractFilter, setContractFilter] = useState('all');
   const [activeChat, setActiveChat] = useState(1);
@@ -88,52 +84,68 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
   const [invoicesData, setInvoicesData] = useState<any[]>([]);
   const [tenantsData, setTenantsData] = useState<any[]>([]);
   const [listingsData, setListingsData] = useState<any[]>([]);
-  const [productsData, setProductsData] = useState<any[]>([]);
+  const [supportRequestsData, setSupportRequestsData] = useState<any[]>([]);
 
-  const { showToast } = useToast();
+  // Add Room Modal states
+  const [showAddRoomModal, setShowAddRoomModal] = useState(false);
+  const [addRoomStep, setAddRoomStep] = useState<1 | 2>(1);
+  const [selectedListingId, setSelectedListingId] = useState<string | null>(null);
+  const [addingRoom, setAddingRoom] = useState(false);
+  const [newRoomForm, setNewRoomForm] = useState({
+    title: '',
+    price: '',
+    type: 'Phòng trọ',
+    area: '',
+    status: 'empty',
+    note: '',
+    image_url: '',
+    tenant_id: '',
+    electricity_price: 3500,
+    water_price: 20000,
+    service_fee: 150000
+  });
+
+  // Edit Room Modal states
+  const [showEditRoomModal, setShowEditRoomModal] = useState(false);
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [savingRoomEdit, setSavingRoomEdit] = useState(false);
+  const [editRoomForm, setEditRoomForm] = useState({
+    title: '',
+    price: '',
+    type: 'Phòng trọ',
+    area: '',
+    status: 'empty',
+    note: '',
+    image_url: '',
+    electricity_price: 3500,
+    water_price: 20000,
+    service_fee: 150000
+  });
+
+  // Tenant phone search states
+  const [searchPhone, setSearchPhone] = useState('');
+  const [searchingTenant, setSearchingTenant] = useState(false);
+  const [foundTenant, setFoundTenant] = useState<any>(null);
+  const [searchError, setSearchError] = useState('');
+
+  // Tenant management states
+  const [selectedTenant, setSelectedTenant] = useState<any>(null);
+  const [showTenantProfile, setShowTenantProfile] = useState(false);
+  const [editingTenant, setEditingTenant] = useState<any>(null);
+  const [editForm, setEditForm] = useState({ full_name: '', phone: '', email: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [showAddTenantModal, setShowAddTenantModal] = useState(false);
+  const [addTenantPhone, setAddTenantPhone] = useState('');
+  const [addingNewTenant, setAddingNewTenant] = useState(false);
+  const [addTenantError, setAddTenantError] = useState('');
+  const [addTenantFound, setAddTenantFound] = useState<any>(null);
+
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (user) {
       fetchDashboardData();
     }
   }, [user]);
-
-  // Create Listing State
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [createStep, setCreateStep] = useState(1);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [listingForm, setListingForm] = useState({
-    title: '',
-    type: 'Phòng trọ',
-    price: '',
-    area: '',
-    deposit: '',
-    location: 'Hòa Hải, Ngũ Hành Sơn',
-    street: '',
-    description: '',
-    images: [''],
-    amenities: [] as string[],
-    electricity_price: '3500',
-    water_price: '20000',
-    service_fee: '150000',
-    room_id: null as string | null
-  });
-
-  // Edit Product State
-  const [editingProduct, setEditingProduct] = useState<any | null>(null);
-  const [productEditForm, setProductEditForm] = useState({
-    title: '',
-    price: 0,
-    category: '',
-    condition: ''
-  });
-  const [isSavingProduct, setIsSavingProduct] = useState(false);
-
-  const amenitiesList = [
-    'Wifi miễn phí', 'Máy lạnh', 'Tủ lạnh', 'Máy giặt', 
-    'Chỗ để xe', 'Camera an ninh', 'Khóa vân tay', 
-    'Giờ giấc tự do', 'Vệ sinh khép kín', 'Ban công'
-  ];
 
   const fetchDashboardData = async () => {
     setLoading(true);
@@ -143,15 +155,13 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
         { data: contracts },
         { data: invoices },
         { data: tenants },
-        { data: listings },
-        { data: products }
+        { data: listings }
       ] = await Promise.all([
         supabase.from('rooms').select('*').eq('owner_id', user?.id),
         supabase.from('contracts').select('*, tenants(full_name), rooms(title)').eq('owner_id', user?.id),
         supabase.from('invoices').select('*, tenants(full_name), rooms(title)').eq('owner_id', user?.id),
         supabase.from('tenants').select('*').eq('owner_id', user?.id),
-        supabase.from('listings').select('*').eq('owner_id', user?.id),
-        supabase.from('products').select('*').eq('owner_id', user?.id)
+        supabase.from('listings').select('*').eq('owner_id', user?.id)
       ]);
 
       setRoomsData(rooms || []);
@@ -159,7 +169,35 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
       setInvoicesData(invoices || []);
       setTenantsData(tenants || []);
       setListingsData(listings || []);
-      setProductsData(products || []);
+      
+      // Fetch support requests separately so it doesn't break the whole dashboard if the join fails
+      const { data: supportRequests, error: supportError } = await supabase
+        .from('support_requests')
+        .select('*, rooms(title)')
+        .eq('landlord_id', user?.id)
+        .order('created_at', { ascending: false });
+        
+      if (supportError) {
+        console.error('Error fetching support requests:', supportError);
+      }
+      
+      // If we got support requests, try to fetch profiles manually since joining profiles directly via auth.users FK requires special views
+      if (supportRequests && supportRequests.length > 0) {
+        const tenantIds = [...new Set(supportRequests.map(req => req.tenant_id))];
+        const { data: profilesData } = await supabase
+          .from('profiles')
+          .select('id, full_name, avatar_url, phone')
+          .in('id', tenantIds);
+          
+        const mappedRequests = supportRequests.map(req => ({
+          ...req,
+          profiles: profilesData?.find(p => p.id === req.tenant_id) || null
+        }));
+        setSupportRequestsData(mappedRequests);
+      } else {
+        setSupportRequestsData([]);
+      }
+      
     } catch (error) {
       console.error('Error fetching dashboard data:', error);
     } finally {
@@ -167,143 +205,321 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
     }
   };
 
-  const handleCreateListing = async () => {
-    if (!user) return;
-    
-    // Validation
-    if (!listingForm.title || !listingForm.price || !listingForm.location) {
-      showToast('Vui lòng điền đầy đủ các thông tin bắt buộc!', 'warning');
-      return;
-    }
+  const openAddRoomModal = () => {
+    setShowAddRoomModal(true);
+    setAddRoomStep(1);
+    setSelectedListingId(null);
+    setNewRoomForm({ title: '', price: '', type: 'Phòng trọ', area: '', status: 'empty', note: '', image_url: '', tenant_id: '', electricity_price: 3500, water_price: 20000, service_fee: 150000 });
+    setSearchPhone('');
+    setFoundTenant(null);
+    setSearchError('');
+  };
 
-    setIsSubmitting(true);
+  const selectListingForRoom = (listing: any) => {
+    setSelectedListingId(listing.id);
+    setNewRoomForm({
+      title: listing.title || '',
+      price: listing.price?.toString() || '',
+      type: listing.type || 'Phòng trọ',
+      area: listing.area?.toString() || '',
+      status: 'empty',
+      note: '',
+      image_url: listing.image_url || (listing.images && listing.images[0]) || '',
+      tenant_id: '',
+      electricity_price: listing.electricity_price || 3500,
+      water_price: listing.water_price || 20000,
+      service_fee: listing.service_fee || 150000
+    });
+    setAddRoomStep(2);
+  };
+
+  const skipToManualEntry = () => {
+    setSelectedListingId(null);
+    setNewRoomForm({ title: '', price: '', type: 'Phòng trọ', area: '', status: 'empty', note: '', image_url: '', tenant_id: '', electricity_price: 3500, water_price: 20000, service_fee: 150000 });
+    setAddRoomStep(2);
+  };
+
+  const handleAddRoom = async () => {
+    if (!newRoomForm.title || !newRoomForm.price || !newRoomForm.tenant_id) return;
+    setAddingRoom(true);
     try {
-      // 1. Geocoding (Placeholder or basic logic)
-      let latitude = 15.9753; // Mặc định Đà Nẵng
-      let longitude = 108.2524;
+      // 1. Create the room with status 'occupied' since tenant is assigned
+      const { data: newRoom, error: roomError } = await supabase.from('rooms').insert({
+        owner_id: user?.id,
+        title: newRoomForm.title,
+        price: Number(newRoomForm.price),
+        type: newRoomForm.type,
+        area: newRoomForm.area ? Number(newRoomForm.area) : null,
+        status: 'occupied',
+        note: newRoomForm.note || null,
+        image_url: newRoomForm.image_url || null,
+        electricity_price: Number(newRoomForm.electricity_price) || 3500,
+        water_price: Number(newRoomForm.water_price) || 20000,
+        service_fee: Number(newRoomForm.service_fee) || 150000
+      }).select().single();
+      if (roomError) throw roomError;
 
-      try {
-        const query = `${listingForm.street}, ${listingForm.location}, Đà Nẵng, Việt Nam`;
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`);
-        const data = await res.json();
-        if (data && data.length > 0) {
-          latitude = parseFloat(data[0].lat);
-          longitude = parseFloat(data[0].lon);
-        }
-      } catch (err) {
-        console.warn("Geocoding failed, using defaults", err);
+      // 2. Create a contract linking tenant to this room
+      if (newRoom) {
+        const startDate = new Date();
+        const endDate = new Date();
+        endDate.setFullYear(endDate.getFullYear() + 1); // 1-year contract
+
+        const { error: contractError } = await supabase.from('contracts').insert({
+          owner_id: user?.id,
+          tenant_id: newRoomForm.tenant_id,
+          room_id: newRoom.id,
+          start_date: startDate.toISOString().split('T')[0],
+          end_date: endDate.toISOString().split('T')[0],
+          deposit: 0,
+          status: 'active'
+        });
+        if (contractError) console.error('Error creating contract:', contractError);
       }
 
-      // 2. Insert to Supabase
-      const { error } = await supabase
-        .from('listings')
-        .insert({
-          owner_id: user.id,
-          title: listingForm.title,
-          description: listingForm.description,
-          price: parseInt(listingForm.price.toString()),
-          area: parseFloat(listingForm.area.toString()),
-          location: listingForm.location,
-          type: listingForm.type,
-          street: listingForm.street,
-          images: listingForm.images.filter(img => img.trim() !== ''),
-          image_url: listingForm.images[0] || '',
-          amenities: listingForm.amenities,
-          electricity_price: parseInt(listingForm.electricity_price.toString()),
-          water_price: parseInt(listingForm.water_price.toString()),
-          service_fee: parseInt(listingForm.service_fee.toString()),
-          deposit: parseInt(listingForm.deposit.toString()) || 0,
-          latitude,
-          longitude,
-          approval_status: 'pending',
-          is_active: true
-        });
-
-      if (error) throw error;
-
-      showToast('Đã đăng bài thành công! Tin của bạn đang chờ quản trị viên duyệt.', 'success');
-      setShowCreateModal(false);
-      setCreateStep(1);
-      setListingForm({
-        title: '', type: 'Phòng trọ', price: '', area: '', deposit: '',
-        location: 'Hòa Hải, Ngũ Hành Sơn', street: '', description: '',
-        images: [''], amenities: [], electricity_price: '3500', 
-        water_price: '20000', service_fee: '150000', room_id: null
-      });
-      fetchDashboardData(); // Refresh list
-    } catch (error) {
-      console.error('Error creating listing:', error);
-      showToast('Đã có lỗi xảy ra. Vui lòng thử lại.', 'error');
+      setShowAddRoomModal(false);
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error adding room:', err);
     } finally {
-      setIsSubmitting(false);
+      setAddingRoom(false);
     }
   };
 
-  const handleEditProductClick = (product: any) => {
-    setEditingProduct(product);
-    setProductEditForm({
-      title: product.title || '',
-      price: product.price || 0,
-      category: product.category || '',
-      condition: product.condition || ''
+  const handleUpdateSupportRequest = async (id: string, newStatus: string) => {
+    try {
+      const { error } = await supabase.from('support_requests').update({ status: newStatus }).eq('id', id);
+      if (error) throw error;
+      setSupportRequestsData(prev => prev.map(req => req.id === id ? { ...req, status: newStatus } : req));
+    } catch (err) {
+      console.error('Error updating support request:', err);
+      alert('Không thể cập nhật yêu cầu. Vui lòng thử lại.');
+    }
+  };
+
+  const openEditRoomModal = (roomId: string) => {
+    const r = roomsData.find(x => x.id === roomId);
+    if (!r) return;
+    setEditingRoomId(r.id);
+    setEditRoomForm({
+      title: r.title || '',
+      price: r.price?.toString() || '',
+      type: r.type || 'Phòng trọ',
+      area: r.area?.toString() || '',
+      status: r.status || 'empty',
+      note: r.note || '',
+      image_url: r.image_url || '',
+      electricity_price: r.electricity_price || 3500,
+      water_price: r.water_price || 20000,
+      service_fee: r.service_fee || 150000
     });
+    setShowEditRoomModal(true);
   };
 
-  const handleSaveProductEdit = async () => {
-    if (!editingProduct) return;
-    setIsSavingProduct(true);
+  const handleSaveRoomEdit = async () => {
+    if (!editingRoomId || !editRoomForm.title || !editRoomForm.price) return;
+    setSavingRoomEdit(true);
     try {
-      const { error } = await supabase
-        .from('products')
-        .update({
-          title: productEditForm.title,
-          price: productEditForm.price,
-          category: productEditForm.category,
-          condition: productEditForm.condition
-        })
-        .eq('id', editingProduct.id);
-
-      if (error) throw error;
-      showToast('Cập nhật sản phẩm thành công!', 'success');
-      setEditingProduct(null);
-      fetchDashboardData();
-    } catch (error) {
-      console.error('Error updating product:', error);
-      showToast('Lỗi khi cập nhật sản phẩm.', 'error');
-    } finally {
-      setIsSavingProduct(false);
-    }
-  };
-
-  const handleDeleteProduct = async (id: string) => {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa sản phẩm này?')) return;
-    try {
-      const { error } = await supabase.from('products').delete().eq('id', id);
-      if (error) throw error;
-      showToast('Đã xóa sản phẩm.', 'success');
-      fetchDashboardData();
-    } catch (error) {
-      showToast('Lỗi khi xóa sản phẩm.', 'error');
-    }
-  };
-
-  const handleToggleProductStatus = async (id: string, currentStatus: string) => {
-    const newStatus = currentStatus === 'available' ? 'sold' : 'available';
-    try {
-      const { error } = await supabase
-        .from('products')
-        .update({ status: newStatus })
-        .eq('id', id);
+      const { error } = await supabase.from('rooms').update({
+        title: editRoomForm.title,
+        price: Number(editRoomForm.price),
+        type: editRoomForm.type,
+        area: editRoomForm.area ? Number(editRoomForm.area) : null,
+        status: editRoomForm.status,
+        note: editRoomForm.note || null,
+        image_url: editRoomForm.image_url || null,
+        electricity_price: Number(editRoomForm.electricity_price) || 3500,
+        water_price: Number(editRoomForm.water_price) || 20000,
+        service_fee: Number(editRoomForm.service_fee) || 150000
+      }).eq('id', editingRoomId);
       
       if (error) throw error;
-      showToast(`Đã chuyển trạng thái sang ${newStatus === 'available' ? 'Đang bán' : 'Đã bán'}.`, 'success');
-      fetchDashboardData();
-    } catch (error) {
-      showToast('Lỗi khi cập nhật trạng thái.', 'error');
+      
+      setShowEditRoomModal(false);
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error updating room:', err);
+      alert('Đã có lỗi khi cập nhật phòng.');
+    } finally {
+      setSavingRoomEdit(false);
     }
   };
 
+  const searchTenantByPhone = async () => {
+    if (!searchPhone.trim()) return;
+    setSearchingTenant(true);
+    setSearchError('');
+    setFoundTenant(null);
+    setNewRoomForm(f => ({ ...f, tenant_id: '' }));
+    try {
+      // Search in profiles table by phone
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, phone, avatar_url, role')
+        .eq('phone', searchPhone.trim())
+        .single();
 
+      if (error || !profile) {
+        setSearchError('Không tìm thấy người dùng với số điện thoại này. Vui lòng kiểm tra lại.');
+        return;
+      }
+
+      // Check if a tenant record already exists for this user under this landlord
+      let tenantId = '';
+      const { data: existingTenant } = await supabase
+        .from('tenants')
+        .select('id')
+        .eq('owner_id', user?.id)
+        .eq('phone', profile.phone)
+        .single();
+
+      if (existingTenant) {
+        tenantId = existingTenant.id;
+      } else {
+        // Auto-create a tenant record
+        const { data: newTenant, error: tenantError } = await supabase
+          .from('tenants')
+          .insert({
+            owner_id: user?.id,
+            user_id: profile.id,
+            full_name: profile.full_name || 'Người thuê',
+            email: null,
+            phone: profile.phone,
+            avatar_url: profile.avatar_url
+          })
+          .select()
+          .single();
+        if (tenantError) throw tenantError;
+        tenantId = newTenant.id;
+        // Refresh tenants data
+        const { data: updatedTenants } = await supabase.from('tenants').select('*').eq('owner_id', user?.id);
+        setTenantsData(updatedTenants || []);
+      }
+
+      // Check if this tenant already has an active contract (room assigned)
+      const { data: activeContract } = await supabase
+        .from('contracts')
+        .select('id, rooms(title)')
+        .eq('tenant_id', tenantId)
+        .eq('status', 'active')
+        .eq('owner_id', user?.id)
+        .single();
+
+      if (activeContract) {
+        const roomName = (activeContract as any).rooms?.title || 'một phòng';
+        setSearchError(`Người thuê này đã được gán vào "${roomName}". Mỗi số điện thoại chỉ được thuê 1 phòng.`);
+        return;
+      }
+
+      setFoundTenant(profile);
+      setNewRoomForm(f => ({ ...f, tenant_id: tenantId }));
+    } catch (err) {
+      console.error('Error searching tenant:', err);
+      setSearchError('Đã có lỗi xảy ra khi tìm kiếm.');
+    } finally {
+      setSearchingTenant(false);
+    }
+  };
+
+  const handleDeleteRoom = async (roomId: string, roomTitle: string) => {
+    if (!confirm(`Bạn có chắc muốn xoá phòng "${roomTitle}"? Hợp đồng liên quan cũng sẽ bị xoá.`)) return;
+    try {
+      await supabase.from('contracts').delete().eq('room_id', roomId).eq('owner_id', user?.id);
+      const { error } = await supabase.from('rooms').delete().eq('id', roomId).eq('owner_id', user?.id);
+      if (error) throw error;
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error deleting room:', err);
+      alert('Đã có lỗi khi xoá phòng.');
+    }
+  };
+
+  const handleViewProfile = (tenant: any) => {
+    setSelectedTenant(tenant);
+    setShowTenantProfile(true);
+  };
+
+  const handleEditTenant = (tenant: any) => {
+    setEditingTenant(tenant);
+    setEditForm({ full_name: tenant.name, phone: tenant.phone || '', email: tenant.email || '' });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingTenant) return;
+    setSavingEdit(true);
+    try {
+      const { error } = await supabase.from('tenants').update({
+        full_name: editForm.full_name,
+        phone: editForm.phone || null,
+        email: editForm.email || null
+      }).eq('id', editingTenant.id);
+      if (error) throw error;
+      setEditingTenant(null);
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error updating tenant:', err);
+      alert('Đã có lỗi khi cập nhật.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteTenant = async (tenantId: string, tenantName: string) => {
+    if (!confirm(`Xoá người thuê "${tenantName}"? Hợp đồng và hoá đơn liên quan cũng sẽ bị xoá.`)) return;
+    try {
+      await supabase.from('contracts').delete().eq('tenant_id', tenantId).eq('owner_id', user?.id);
+      await supabase.from('invoices').delete().eq('tenant_id', tenantId).eq('owner_id', user?.id);
+      const { error } = await supabase.from('tenants').delete().eq('id', tenantId).eq('owner_id', user?.id);
+      if (error) throw error;
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error deleting tenant:', err);
+      alert('Đã có lỗi khi xoá.');
+    }
+  };
+
+  const handleAddNewTenant = async () => {
+    if (!addTenantPhone.trim()) return;
+    setAddingNewTenant(true);
+    setAddTenantError('');
+    setAddTenantFound(null);
+    try {
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('id, full_name, phone, avatar_url, role')
+        .eq('phone', addTenantPhone.trim())
+        .single();
+
+      if (error || !profile) {
+        setAddTenantError('Không tìm thấy người dùng với số này.');
+        return;
+      }
+
+      const { data: existing } = await supabase.from('tenants').select('id').eq('owner_id', user?.id).eq('phone', profile.phone).single();
+      if (existing) {
+        setAddTenantError('Người thuê này đã có trong danh sách.');
+        return;
+      }
+
+      const { error: insertErr } = await supabase.from('tenants').insert({
+        owner_id: user?.id,
+        user_id: profile.id,
+        full_name: profile.full_name || 'Người thuê',
+        phone: profile.phone,
+        avatar_url: profile.avatar_url
+      });
+      if (insertErr) throw insertErr;
+
+      setShowAddTenantModal(false);
+      setAddTenantPhone('');
+      await fetchDashboardData();
+    } catch (err) {
+      console.error('Error adding tenant:', err);
+      setAddTenantError('Đã có lỗi xảy ra.');
+    } finally {
+      setAddingNewTenant(false);
+    }
+  };
 
   const calculateMonthlyRevenue = () => {
     // Initialize an array of 6 months ending at current month or Dec of selected year
@@ -355,9 +571,9 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
     { id: 'tenants', label: 'Người thuê', icon: Users },
     { id: 'contracts', label: 'Hợp đồng', icon: FileText },
     { id: 'invoices', label: 'Hóa đơn', icon: Wallet },
+    { id: 'support', label: 'Yêu cầu hỗ trợ', icon: Wrench, badge: supportRequestsData.filter(r => r.status === 'pending').length || undefined },
     { id: 'listings', label: 'Bài đăng', icon: ImageIcon },
-    { id: 'store', label: 'Cửa hàng', icon: ShoppingCart },
-    { id: 'messages', label: 'Tin nhắn', icon: MessageSquare, badge: 3 },
+    { id: 'messages', label: 'Tin nhắn', icon: MessageSquare },
     { id: 'account', label: 'Tài khoản', icon: User },
   ];
 
@@ -401,10 +617,10 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
   }));
 
   const quickActions = [
-    { label: 'Thêm phòng mới', icon: Plus, action: () => { setActiveTab('rooms'); } },
-    { label: 'Lập hợp đồng', icon: FileText, action: () => { setActiveTab('contracts'); } },
-    { label: 'Xuất hóa đơn', icon: Wallet, action: () => { setActiveTab('invoices'); } },
-    { label: 'Quản lý người ở', icon: User, action: () => { setActiveTab('tenants'); } },
+    { label: 'Thêm phòng mới', icon: Plus },
+    { label: 'Lập hợp đồng', icon: FileText },
+    { label: 'Xuất hóa đơn', icon: Wallet },
+    { label: 'Quản lý người ở', icon: User },
   ];
 
   const rooms = roomsData.map(r => ({
@@ -491,14 +707,21 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all font-semibold text-sm ${
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all font-semibold text-sm ${
                     activeTab === item.id 
                       ? 'bg-primary/10 text-primary' 
                       : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
-                  <item.icon className="w-5 h-5" />
-                  <span>{item.label}</span>
+                  <div className="flex items-center gap-3">
+                    <item.icon className="w-5 h-5" />
+                    <span>{item.label}</span>
+                  </div>
+                  {item.badge ? (
+                    <span className="bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </nav>
@@ -628,7 +851,6 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                   {quickActions.map((action, i) => (
                     <button 
                       key={i}
-                      onClick={action.action}
                       className="flex flex-col items-center gap-4 p-6 rounded-2xl bg-slate-50 hover:bg-primary/10 hover:text-primary transition-all group border border-transparent hover:border-primary/20"
                     >
                       <div className="w-14 h-14 rounded-2xl bg-white shadow-sm flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
@@ -653,7 +875,7 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                   <h2 className="text-2xl md:text-3xl font-black text-slate-900 mb-2 font-display">Danh sách phòng</h2>
                   <p className="text-slate-500 font-medium">Quản lý và theo dõi trạng thái các phòng trọ của bạn.</p>
                 </div>
-                <button className="bg-primary text-white font-bold px-6 py-3 rounded-xl hover:bg-primary-hover transition-all flex items-center justify-center gap-2 shadow-lg shadow-orange-100">
+                <button onClick={openAddRoomModal} className="bg-primary text-white font-bold px-6 py-3 rounded-xl hover:bg-primary-hover transition-all flex items-center justify-center gap-2 shadow-lg shadow-orange-100">
                   <Plus className="w-5 h-5" />
                   Thêm phòng mới
                 </button>
@@ -748,15 +970,21 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                         )}
                       </div>
                       <div className="flex gap-3">
-                        <button className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                        <button 
+                          onClick={() => openEditRoomModal(room.id)}
+                          className={`flex-1 py-3 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                           room.status === 'empty' 
                             ? 'bg-primary text-white hover:bg-primary-hover shadow-lg shadow-orange-100' 
                             : 'bg-slate-100 text-slate-600 hover:bg-primary hover:text-white'
                         }`}>
-                          {room.status === 'empty' ? 'Cho thuê ngay' : room.status === 'repairing' ? 'Cập nhật tiến độ' : 'Chi tiết'}
+                          {room.status === 'empty' ? 'Đã có khách' : room.status === 'repairing' ? 'Cập nhật tiến độ' : 'Chỉnh sửa'}
                         </button>
-                        <button className="w-12 h-12 flex items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-primary hover:border-primary transition-all">
-                          <MoreVertical className="w-5 h-5" />
+                        <button 
+                          onClick={() => handleDeleteRoom(room.id, room.title)}
+                          className="w-12 h-12 flex items-center justify-center rounded-xl border border-red-200 text-red-400 hover:text-white hover:bg-red-500 hover:border-red-500 transition-all"
+                          title="Xoá phòng"
+                        >
+                          <Trash2 className="w-5 h-5" />
                         </button>
                       </div>
                     </div>
@@ -766,6 +994,7 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                 {/* Add New Room Placeholder */}
                 <motion.div 
                   whileHover={{ scale: 1.02 }}
+                  onClick={openAddRoomModal}
                   className="group flex flex-col items-center justify-center bg-slate-50 rounded-2xl border-2 border-dashed border-slate-200 hover:border-primary hover:bg-primary/5 transition-all cursor-pointer min-h-[400px]"
                 >
                   <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center group-hover:bg-primary group-hover:text-white transition-all mb-6 shadow-sm">
@@ -789,43 +1018,189 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                   <h2 className="text-2xl md:text-3xl font-black text-slate-900 mb-2 font-display">Quản lý người thuê</h2>
                   <p className="text-slate-500 font-medium">Danh sách tất cả khách hàng đang thuê trọ của bạn.</p>
                 </div>
-                <button className="bg-primary text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl hover:bg-primary-hover transition-all shadow-lg shadow-orange-100 flex items-center justify-center gap-2">
+                <button 
+                  onClick={() => { setShowAddTenantModal(true); setAddTenantPhone(''); setAddTenantError(''); setAddTenantFound(null); }}
+                  className="bg-primary text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl hover:bg-primary-hover transition-all shadow-lg shadow-orange-100 flex items-center justify-center gap-2"
+                >
                   <Plus className="w-5 h-5" />
                   Thêm người thuê
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {tenants.map((tenant) => (
-                  <div key={tenant.id} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-all group">
-                    <div className="flex items-center gap-4 mb-6">
-                      <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-slate-50 shadow-sm">
-                        <img src={tenant.avatar} alt={tenant.name} className="w-full h-full object-cover" />
-                      </div>
-                      <div>
-                        <h3 className="font-black text-slate-900 font-display">{tenant.name}</h3>
-                        <p className="text-xs font-bold text-primary uppercase tracking-widest">{tenant.room}</p>
-                      </div>
-                    </div>
-                    <div className="space-y-3 mb-6">
-                      <div className="flex items-center gap-3 text-sm font-bold text-slate-500">
-                        <Mail className="w-4 h-4 text-slate-300" />
-                        {tenant.email}
-                      </div>
-                      <div className="flex items-center gap-3 text-sm font-bold text-slate-500">
-                        <Phone className="w-4 h-4 text-slate-300" />
-                        {tenant.phone}
-                      </div>
-                    </div>
-                    <div className="flex gap-2">
-                      <button className="flex-1 py-3 rounded-xl bg-slate-50 text-slate-600 font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 transition-all">Hồ sơ</button>
-                      <button className="flex-1 py-3 rounded-xl bg-primary/10 text-primary font-black text-[10px] uppercase tracking-widest hover:bg-primary hover:text-white transition-all">Nhắn tin</button>
-                    </div>
+              {tenants.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 text-center">
+                  <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center text-slate-300 mb-6">
+                    <Users className="w-10 h-10" />
                   </div>
-                ))}
-              </div>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">Chưa có người thuê</h3>
+                  <p className="text-slate-500 max-w-sm mb-6">Thêm người thuê bằng cách nhập số điện thoại của họ.</p>
+                  <button 
+                    onClick={() => { setShowAddTenantModal(true); setAddTenantPhone(''); setAddTenantError(''); }}
+                    className="bg-primary text-white font-black uppercase tracking-widest text-xs py-3 px-6 rounded-xl hover:bg-primary-hover transition-all"
+                  >
+                    <Plus className="w-4 h-4 inline mr-2" />Thêm người thuê
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {tenants.map((tenant) => (
+                    <div key={tenant.id} className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm hover:shadow-md transition-all group">
+                      <div className="flex items-center gap-4 mb-6">
+                        <div className="w-16 h-16 rounded-2xl overflow-hidden border-2 border-slate-50 shadow-sm">
+                          <img src={tenant.avatar} alt={tenant.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-black text-slate-900 font-display truncate">{tenant.name}</h3>
+                          <p className="text-xs font-bold text-primary uppercase tracking-widest">{tenant.room}</p>
+                        </div>
+                      </div>
+                      <div className="space-y-3 mb-6">
+                        {tenant.email && (
+                          <div className="flex items-center gap-3 text-sm font-bold text-slate-500">
+                            <Mail className="w-4 h-4 text-slate-300" />
+                            <span className="truncate">{tenant.email}</span>
+                          </div>
+                        )}
+                        <div className="flex items-center gap-3 text-sm font-bold text-slate-500">
+                          <Phone className="w-4 h-4 text-slate-300" />
+                          {tenant.phone || 'Chưa có'}
+                        </div>
+                      </div>
+                      <div className="flex gap-2">
+                        <button 
+                          onClick={() => handleViewProfile(tenant)}
+                          className="flex-1 py-2.5 rounded-xl bg-slate-50 text-slate-600 font-black text-[10px] uppercase tracking-widest hover:bg-slate-100 transition-all flex items-center justify-center gap-1"
+                        >
+                          <Eye className="w-3.5 h-3.5" />Hồ sơ
+                        </button>
+                        <button 
+                          onClick={() => handleEditTenant(tenant)}
+                          className="flex-1 py-2.5 rounded-xl bg-blue-50 text-blue-600 font-black text-[10px] uppercase tracking-widest hover:bg-blue-100 transition-all flex items-center justify-center gap-1"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />Sửa
+                        </button>
+                        <button 
+                          onClick={() => { setActiveTab('messages'); }}
+                          className="flex-1 py-2.5 rounded-xl bg-primary/10 text-primary font-black text-[10px] uppercase tracking-widest hover:bg-primary hover:text-white transition-all flex items-center justify-center gap-1"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />Nhắn tin
+                        </button>
+                        <button 
+                          onClick={() => handleDeleteTenant(tenant.id, tenant.name)}
+                          className="py-2.5 px-3 rounded-xl bg-red-50 text-red-400 font-black text-[10px] uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all flex items-center justify-center"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </motion.div>
           )}
+
+          {/* Tenant Profile Modal */}
+          <AnimatePresence>
+          {showTenantProfile && selectedTenant && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setShowTenantProfile(false)}>
+              <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                <div className="p-8 text-center">
+                  <button onClick={() => setShowTenantProfile(false)} className="absolute top-4 right-4 p-2 rounded-xl hover:bg-slate-100 text-slate-400"><X className="w-5 h-5" /></button>
+                  <div className="w-24 h-24 rounded-3xl overflow-hidden border-4 border-slate-100 shadow-lg mx-auto mb-4">
+                    <img src={selectedTenant.avatar} alt={selectedTenant.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  </div>
+                  <h3 className="text-2xl font-black text-slate-900 font-display mb-1">{selectedTenant.name}</h3>
+                  <p className="text-sm font-bold text-primary uppercase tracking-widest mb-6">{selectedTenant.room}</p>
+                  <div className="space-y-4 text-left bg-slate-50 rounded-2xl p-6">
+                    {selectedTenant.email && (
+                      <div className="flex items-center gap-3 text-sm">
+                        <Mail className="w-5 h-5 text-slate-400" />
+                        <div><p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Email</p><p className="font-bold text-slate-700">{selectedTenant.email}</p></div>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-3 text-sm">
+                      <Phone className="w-5 h-5 text-slate-400" />
+                      <div><p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Số điện thoại</p><p className="font-bold text-slate-700">{selectedTenant.phone || 'Chưa có'}</p></div>
+                    </div>
+                    <div className="flex items-center gap-3 text-sm">
+                      <Bed className="w-5 h-5 text-slate-400" />
+                      <div><p className="text-[10px] text-slate-400 font-black uppercase tracking-widest">Phòng</p><p className="font-bold text-slate-700">{selectedTenant.room}</p></div>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+          </AnimatePresence>
+
+          {/* Edit Tenant Modal */}
+          <AnimatePresence>
+          {editingTenant && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setEditingTenant(null)}>
+              <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                <div className="p-8">
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-xl font-black text-slate-900">Chỉnh sửa thông tin</h3>
+                    <button onClick={() => setEditingTenant(null)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400"><X className="w-5 h-5" /></button>
+                  </div>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Họ tên</label>
+                      <input value={editForm.full_name} onChange={e => setEditForm(f => ({ ...f, full_name: e.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 p-4 mt-1 outline-none focus:border-primary" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Số điện thoại</label>
+                      <input value={editForm.phone} onChange={e => setEditForm(f => ({ ...f, phone: e.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 p-4 mt-1 outline-none focus:border-primary" />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Email</label>
+                      <input value={editForm.email} onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))} className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 p-4 mt-1 outline-none focus:border-primary" />
+                    </div>
+                  </div>
+                  <div className="flex gap-3 mt-8">
+                    <button onClick={() => setEditingTenant(null)} className="flex-1 py-3 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100">Huỷ</button>
+                    <button onClick={handleSaveEdit} disabled={savingEdit || !editForm.full_name} className="flex-1 py-3 rounded-xl bg-primary text-white font-black text-xs uppercase tracking-widest hover:bg-primary-hover disabled:opacity-50 flex items-center justify-center gap-2">
+                      {savingEdit ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                      Lưu
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+          </AnimatePresence>
+
+          {/* Add Tenant Modal */}
+          <AnimatePresence>
+          {showAddTenantModal && (
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={() => setShowAddTenantModal(false)}>
+              <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} className="bg-white rounded-3xl w-full max-w-md shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                <div className="p-8">
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-xl font-black text-slate-900">Thêm người thuê mới</h3>
+                    <button onClick={() => setShowAddTenantModal(false)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400"><X className="w-5 h-5" /></button>
+                  </div>
+                  <p className="text-sm text-slate-500 mb-4">Nhập số điện thoại đã đăng ký trên hệ thống.</p>
+                  <div className="flex gap-3">
+                    <div className="relative flex-1">
+                      <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                      <input type="tel" value={addTenantPhone} onChange={e => { setAddTenantPhone(e.target.value); setAddTenantError(''); }} onKeyDown={e => e.key === 'Enter' && handleAddNewTenant()} placeholder="VD: 0901234567" className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 p-4 pl-12 outline-none focus:border-primary" />
+                    </div>
+                    <button onClick={handleAddNewTenant} disabled={addingNewTenant || !addTenantPhone.trim()} className="px-6 py-4 bg-slate-900 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-slate-800 disabled:opacity-50 flex items-center gap-2">
+                      {addingNewTenant ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <Search className="w-4 h-4" />}
+                      Tìm
+                    </button>
+                  </div>
+                  {addTenantError && (
+                    <div className="mt-3 flex items-center gap-2 px-4 py-3 bg-red-50 rounded-xl text-red-600 text-xs font-bold border border-red-100">
+                      <AlertCircle className="w-4 h-4" />{addTenantError}
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            </motion.div>
+          )}
+          </AnimatePresence>
 
           {activeTab === 'invoices' && (
             <motion.div
@@ -902,64 +1277,42 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
                   <h2 className="text-2xl md:text-3xl font-black text-slate-900 mb-2 font-display">Quản lý bài đăng</h2>
                   <p className="text-slate-500 font-medium">Các tin đăng quảng bá phòng trọ của bạn trên hệ thống.</p>
                 </div>
-                <button 
-                  onClick={() => setShowCreateModal(true)}
-                  className="bg-primary text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl hover:bg-primary-hover transition-all shadow-lg shadow-orange-100 flex items-center justify-center gap-2"
-                >
+                <button className="bg-primary text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl hover:bg-primary-hover transition-all shadow-lg shadow-orange-100 flex items-center justify-center gap-2">
                   <Plus className="w-5 h-5" />
                   Tạo bài đăng mới
                 </button>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {listingsData.length === 0 ? (
-                  <div className="col-span-full py-20 flex flex-col items-center justify-center bg-white rounded-3xl border-2 border-dashed border-slate-200">
-                    <ImageIcon className="w-16 h-16 text-slate-200 mb-4" />
-                    <p className="text-slate-400 font-bold">Bạn chưa có bài đăng nào.</p>
-                    <button 
-                      onClick={() => setShowCreateModal(true)}
-                      className="mt-4 text-primary font-bold hover:underline"
-                    >
-                      Bắt đầu đăng bài ngay
-                    </button>
-                  </div>
-                ) : (
-                  listingsData.map((listing) => (
-                    <div key={listing.id} className="bg-white rounded-[32px] overflow-hidden border border-slate-200 shadow-sm hover:shadow-xl transition-all group">
-                      <div className="relative aspect-video overflow-hidden">
-                        <img 
-                          src={listing.image_url || listing.images?.[0] || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&q=80&w=400'} 
-                          alt={listing.title} 
-                          className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                        />
-                        <div className={`absolute top-4 left-4 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg ${
-                          listing.approval_status === 'approved' 
-                            ? (listing.is_active ? 'bg-green-500 text-white' : 'bg-slate-500 text-white')
-                            : listing.approval_status === 'rejected' ? 'bg-red-500 text-white' : 'bg-amber-500 text-white'
-                        }`}>
-                          {listing.approval_status === 'approved' 
-                            ? (listing.is_active ? 'Đang hiển thị' : 'Tạm ẩn')
-                            : listing.approval_status === 'rejected' ? 'Bị từ chối' : 'Chờ duyệt'}
-                        </div>
+                {listingsData.map((listing) => (
+                  <div key={listing.id} className="bg-white rounded-[32px] overflow-hidden border border-slate-200 shadow-sm hover:shadow-xl transition-all group">
+                    <div className="relative aspect-video overflow-hidden">
+                      <img 
+                        src={listing.image_url || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&q=80&w=400'} 
+                        alt={listing.title} 
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                      />
+                      <div className={`absolute top-4 left-4 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg ${listing.is_active ? 'bg-green-500 text-white' : 'bg-slate-500 text-white'}`}>
+                        {listing.is_active ? 'Đang hiển thị' : 'Tạm ẩn'}
                       </div>
-                      <div className="p-8">
-                        <h3 className="text-lg font-black text-slate-900 font-display mb-2 group-hover:text-primary transition-colors line-clamp-1">{listing.title}</h3>
-                        <p className="text-slate-500 text-sm font-medium mb-6 line-clamp-2">{listing.description || 'Không có mô tả.'}</p>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xl font-black text-primary font-display">{Number(listing.price).toLocaleString()}đ</span>
-                          <div className="flex gap-2">
-                            <button className="p-3 rounded-xl bg-slate-50 text-slate-400 hover:text-primary transition-all">
-                              <Edit3 className="w-5 h-5" />
-                            </button>
-                            <button className="p-3 rounded-xl bg-slate-50 text-slate-400 hover:text-red-500 transition-all">
-                              <Ban className="w-5 h-5" />
-                            </button>
-                          </div>
+                    </div>
+                    <div className="p-8">
+                      <h3 className="text-lg font-black text-slate-900 font-display mb-2 group-hover:text-primary transition-colors">{listing.title}</h3>
+                      <p className="text-slate-500 text-sm font-medium mb-6 line-clamp-2">{listing.description}</p>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xl font-black text-primary font-display">{Number(listing.price).toLocaleString()}đ</span>
+                        <div className="flex gap-2">
+                          <button className="p-3 rounded-xl bg-slate-50 text-slate-400 hover:text-primary transition-all">
+                            <Edit3 className="w-5 h-5" />
+                          </button>
+                          <button className="p-3 rounded-xl bg-slate-50 text-slate-400 hover:text-red-500 transition-all">
+                            <Ban className="w-5 h-5" />
+                          </button>
                         </div>
                       </div>
                     </div>
-                  ))
-                )}
+                  </div>
+                ))}
               </div>
             </motion.div>
           )}
@@ -1116,81 +1469,84 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
             </motion.div>
           )}
 
-          {activeTab === 'store' && (
+          {activeTab === 'support' && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="space-y-6"
+              className="space-y-6 max-w-5xl"
             >
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="flex items-center justify-between mb-8">
                 <div>
-                  <h2 className="text-2xl font-black text-slate-900 font-display">Quản lý Cửa hàng</h2>
-                  <p className="text-slate-500 font-medium">Bạn có {productsData.length} sản phẩm đang được rao bán.</p>
+                  <h2 className="text-2xl font-black text-slate-900 font-display">Yêu cầu hỗ trợ</h2>
+                  <p className="text-slate-500">Tiếp nhận và xử lý sự cố từ người thuê</p>
                 </div>
-                <button 
-                  onClick={() => onNavigate('store')}
-                  className="bg-primary hover:bg-primary-hover text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-primary/20 flex items-center justify-center gap-2 transition-all active:scale-95"
-                >
-                  <PlusCircle className="w-5 h-5" />
-                  Đăng sản phẩm mới
-                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {productsData.length === 0 ? (
-                  <div className="col-span-full py-20 bg-white rounded-[32px] border-2 border-dashed border-slate-100 flex flex-col items-center justify-center text-center">
-                    <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mb-4">
-                      <ImageIcon className="w-8 h-8 text-slate-300" />
-                    </div>
-                    <h3 className="text-lg font-black text-slate-900 mb-2">Chưa có sản phẩm nào</h3>
-                    <p className="text-slate-500 max-w-xs mb-8">Hãy đăng bán những đồ dùng bạn không còn sử dụng tới.</p>
+              {supportRequestsData.length === 0 ? (
+                <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-12 text-center flex flex-col items-center">
+                  <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center text-slate-300 mb-6">
+                    <Wrench className="w-10 h-10" />
                   </div>
-                ) : productsData.map((product) => (
-                  <div key={product.id} className="bg-white rounded-3xl overflow-hidden border border-slate-100 shadow-sm hover:shadow-xl transition-all group">
-                    <div className="aspect-[4/3] relative overflow-hidden bg-slate-50 flex items-center justify-center">
-                      <img src={product.image_url} alt={product.title} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" />
-                      <div className="absolute top-4 left-4">
-                        <span className={`px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${
-                          product.status === 'available' ? 'bg-green-500 text-white shadow-lg' : 'bg-slate-500 text-white'
-                        }`}>
-                          {product.status === 'available' ? 'Đang bán' : 'Đã bán'}
-                        </span>
+                  <h3 className="text-xl font-bold text-slate-900 mb-2">Chưa có yêu cầu nào</h3>
+                  <p className="text-slate-500 max-w-sm">Mọi thứ đang hoạt động tốt. Các yêu cầu sửa chữa từ người thuê sẽ hiện tại đây.</p>
+                </div>
+              ) : (
+                <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm p-6 overflow-hidden flex flex-col gap-4">
+                  {supportRequestsData.map(req => {
+                    const statusText = req.status === 'pending' ? 'Chờ xử lý' : req.status === 'processing' ? 'Đang sửa' : 'Hoàn thành';
+                    const statusColor = req.status === 'pending' ? 'bg-orange-100 text-orange-700' : req.status === 'processing' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700';
+                    const Icon = req.status === 'pending' ? Clock : req.status === 'processing' ? Wrench : CheckCircle;
+                    const date = new Date(req.created_at).toLocaleDateString('vi-VN');
+
+                    return (
+                      <div key={req.id} className="p-6 rounded-3xl border border-slate-100 hover:border-slate-300 hover:shadow-md transition-all flex flex-col md:flex-row md:items-center justify-between gap-6 group">
+                        <div className="flex items-start gap-4 flex-1">
+                          <img 
+                            src={req.profiles?.avatar_url || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150'} 
+                            alt={req.profiles?.full_name || 'Người thuê'} 
+                            className="w-12 h-12 rounded-full object-cover shrink-0" 
+                            referrerPolicy="no-referrer"
+                          />
+                          <div className="space-y-1">
+                            <h4 className="font-black text-lg text-slate-900 group-hover:text-primary transition-colors">{req.title}</h4>
+                            <p className="text-sm text-slate-500">{req.description}</p>
+                            <div className="flex items-center gap-3 pt-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
+                              <span className="flex items-center gap-1"><User className="w-3.5 h-3.5" /> {req.profiles?.full_name || 'Người thuê'}</span>
+                              <span className="flex items-center gap-1"><HomeIcon className="w-3.5 h-3.5" /> {req.rooms?.title}</span>
+                              <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {date}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col items-end gap-3 shrink-0">
+                          <span className={`px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest flex items-center gap-1.5 ${statusColor}`}>
+                            <Icon className="w-4 h-4" /> {statusText}
+                          </span>
+                          
+                          {req.status !== 'resolved' && (
+                            <div className="flex gap-2">
+                              {req.status === 'pending' && (
+                                <button
+                                  onClick={() => handleUpdateSupportRequest(req.id, 'processing')}
+                                  className="px-4 py-2 rounded-xl bg-blue-50 text-blue-600 font-bold text-xs hover:bg-blue-600 hover:text-white transition-all"
+                                >
+                                  Tiếp nhận
+                                </button>
+                              )}
+                              <button
+                                onClick={() => handleUpdateSupportRequest(req.id, 'resolved')}
+                                className="px-4 py-2 rounded-xl bg-green-50 text-green-600 font-bold text-xs hover:bg-green-600 hover:text-white transition-all"
+                              >
+                                Đã giải quyết
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="p-6">
-                      <div className="flex justify-between items-start mb-2">
-                        <h3 className="font-black text-slate-900 font-display line-clamp-1 text-sm">{product.title}</h3>
-                        <span className="text-primary font-black text-sm">{Number(product.price).toLocaleString()}đ</span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-4">{product.category} &bull; {product.condition}</p>
-                      <div className="flex gap-2">
-                        <button 
-                          onClick={() => handleEditProductClick(product)}
-                          className="flex-1 py-3 bg-slate-100 text-slate-900 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-900 hover:text-white transition-all flex items-center justify-center gap-2"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          Sửa
-                        </button>
-                        <button 
-                          onClick={() => handleToggleProductStatus(product.id, product.status)}
-                          className={`flex-1 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
-                            product.status === 'available' ? 'bg-orange-50 text-orange-600 hover:bg-orange-600 hover:text-white' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white'
-                          }`}
-                        >
-                          {product.status === 'available' ? 'Đã bán' : 'Bán lại'}
-                        </button>
-                        <button 
-                          onClick={() => handleDeleteProduct(product.id)}
-                          className="p-3 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all"
-                          title="Xóa sản phẩm"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -1200,7 +1556,7 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
               animate={{ opacity: 1 }}
               className="flex flex-1 overflow-hidden h-[calc(100vh-64px)] rounded-2xl border border-slate-200 shadow-sm"
             >
-              <Messaging user={user} role="landlord" initialActiveChat={initialParams?.activeChat} />
+              <Messaging user={user} role="landlord" />
             </motion.div>
           )}
 
@@ -1386,404 +1742,610 @@ export const ManagePage = ({ onNavigate, user, onLogout, initialParams }: Manage
           )}
         </main>
       </div>
-      {/* Create Listing Modal */}
-      {showCreateModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="bg-white rounded-[40px] w-full max-w-4xl shadow-2xl overflow-hidden my-auto"
+
+      {/* Add Room Modal */}
+      <AnimatePresence>
+        {showAddRoomModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
           >
-            {/* Modal Header */}
-            <div className="bg-slate-900 px-8 md:px-12 py-10 text-white relative">
-              <button 
-                onClick={() => setShowCreateModal(false)}
-                className="absolute top-8 right-8 w-12 h-12 flex items-center justify-center rounded-2xl bg-white/10 hover:bg-white/20 transition-all"
-              >
-                <Plus className="w-6 h-6 rotate-45" />
-              </button>
-              <div className="flex items-center gap-4 mb-4">
-                <div className="w-12 h-12 bg-primary rounded-2xl flex items-center justify-center shadow-lg shadow-orange-500/20">
-                  <PlusCircle className="w-6 h-6" />
-                </div>
-                <h3 className="text-2xl md:text-3xl font-black font-display text-white">Đăng tin cho thuê mới</h3>
-              </div>
-              
-              {/* Stepper */}
-              <div className="flex items-center gap-4 md:gap-8 mt-10 overflow-x-auto pb-4 md:pb-0">
-                {[
-                  { step: 1, label: 'Thông tin' },
-                  { step: 2, label: 'Vị trí' },
-                  { step: 3, label: 'Tiện ích & Ảnh' },
-                  { step: 4, label: 'Chi phí & Mô tả' },
-                ].map((s) => (
-                  <div key={s.step} className="flex items-center gap-3 flex-shrink-0">
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-black transition-all ${
-                      createStep >= s.step ? 'bg-primary text-white' : 'bg-white/10 text-white/40'
-                    }`}>
-                      {s.step}
-                    </div>
-                    <span className={`text-xs font-bold uppercase tracking-widest ${
-                      createStep === s.step ? 'text-white' : 'text-white/40'
-                    }`}>
-                      {s.label}
-                    </span>
-                    {s.step < 4 && <div className="hidden md:block w-8 h-[2px] bg-white/10"></div>}
-                  </div>
-                ))}
-              </div>
-            </div>
+            {/* Backdrop */}
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowAddRoomModal(false)} />
 
-            <div className="p-8 md:p-12">
-              {/* Step 1: Basic Info */}
-              {createStep === 1 && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-8 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div className="space-y-6">
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Tiêu đề tin đăng *</label>
-                      <input 
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 focus:ring-4 focus:ring-primary/5 transition-all font-semibold"
-                        placeholder="Ví dụ: Phòng trọ cao cấp Quận 7 đầy đủ nội thất"
-                        value={listingForm.title}
-                        onChange={(e) => setListingForm({ ...listingForm, title: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Loại phòng</label>
-                      <select 
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        value={listingForm.type}
-                        onChange={(e) => setListingForm({ ...listingForm, type: e.target.value })}
-                      >
-                        <option value="Phòng trọ">Phòng trọ</option>
-                        <option value="Căn hộ mini">Căn hộ mini</option>
-                        <option value="Nhà nguyên căn">Nhà nguyên căn</option>
-                        <option value="Ở ghép">Ở ghép</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="space-y-6">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Giá thuê (đ/tháng) *</label>
-                        <input 
-                          type="number"
-                          className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                          placeholder="3500000"
-                          value={listingForm.price}
-                          onChange={(e) => setListingForm({ ...listingForm, price: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Tiền cọc (đ)</label>
-                        <input 
-                          type="number"
-                          className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                          placeholder="3500000"
-                          value={listingForm.deposit}
-                          onChange={(e) => setListingForm({ ...listingForm, deposit: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Diện tích (m²) *</label>
-                      <input 
-                        type="number"
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        placeholder="25"
-                        value={listingForm.area}
-                        onChange={(e) => setListingForm({ ...listingForm, area: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 2: Location */}
-              {createStep === 2 && (
-                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Khu vực (Quận/Phường) *</label>
-                      <select 
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        value={listingForm.location}
-                        onChange={(e) => setListingForm({ ...listingForm, location: e.target.value })}
-                      >
-                        <option value="Hòa Hải, Ngũ Hành Sơn">Hòa Hải, Ngũ Hành Sơn</option>
-                        <option value="Mỹ An, Ngũ Hành Sơn">Mỹ An, Ngũ Hành Sơn</option>
-                        <option value="Thanh Khê Tây, Thanh Khê">Thanh Khê Tây, Thanh Khê</option>
-                        <option value="Hòa Khánh Nam, Liên Chiểu">Hòa Khánh Nam, Liên Chiểu</option>
-                        <option value="Hòa Minh, Liên Chiểu">Hòa Minh, Liên Chiểu</option>
-                        <option value="Thạch Thang, Hải Châu">Thạch Thang, Hải Châu</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Số nhà, Tên đường *</label>
-                      <input 
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        placeholder="Ví dụ: 123 Nguyễn Văn Linh"
-                        value={listingForm.street}
-                        onChange={(e) => setListingForm({ ...listingForm, street: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  <div className="bg-orange-50 p-6 rounded-3xl border border-orange-100 flex gap-4">
-                    <MapPin className="w-6 h-6 text-primary flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-bold text-orange-900">Mẹo vị trí</p>
-                      <p className="text-xs text-orange-800/70 mt-1 leading-relaxed">
-                        Hãy điền chính xác địa chỉ để hệ thống tự động tìm tọa độ trên bản đồ. Việc này giúp khách hàng tìm thấy nhà bạn dễ hơn.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 3: Images & Amenities */}
-              {createStep === 3 && (
-                <div className="space-y-10 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div>
-                    <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-4">Tiện ích miễn phí</label>
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                      {amenitiesList.map((item) => (
-                        <button
-                          key={item}
-                          onClick={() => {
-                            const newAmenities = listingForm.amenities.includes(item)
-                              ? listingForm.amenities.filter(i => i !== item)
-                              : [...listingForm.amenities, item];
-                            setListingForm({ ...listingForm, amenities: newAmenities });
-                          }}
-                          className={`px-4 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest border-2 transition-all ${
-                            listingForm.amenities.includes(item)
-                              ? 'bg-primary/10 border-primary text-primary'
-                              : 'bg-white border-slate-100 text-slate-400 hover:border-slate-200'
-                          }`}
-                        >
-                          {item}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-4">Hình ảnh (URL)</label>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {listingForm.images.map((img, idx) => (
-                        <div key={idx} className="relative group">
-                          <input 
-                            className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold text-xs"
-                            placeholder="Dán link ảnh tại đây..."
-                            value={img}
-                            onChange={(e) => {
-                              const newImages = [...listingForm.images];
-                              newImages[idx] = e.target.value;
-                              setListingForm({ ...listingForm, images: newImages });
-                            }}
-                          />
-                          {idx === listingForm.images.length - 1 && listingForm.images.length < 5 && (
-                            <button 
-                              onClick={() => setListingForm({ ...listingForm, images: [...listingForm.images, ''] })}
-                              className="absolute right-4 top-1/2 -translate-y-1/2 text-primary hover:scale-110 transition-transform"
-                            >
-                              <PlusCircle className="w-5 h-5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    {listingForm.images[0] && (
-                      <div className="mt-6 flex gap-4 overflow-x-auto pb-2">
-                        {listingForm.images.filter(img => img.trim() !== '').map((img, idx) => (
-                          <div key={idx} className="w-24 h-24 rounded-2xl overflow-hidden flex-shrink-0 border-2 border-slate-100 shadow-sm relative group">
-                            <img src={img} alt="Preview" className="w-full h-full object-cover" />
-                            <button 
-                              onClick={() => {
-                                const newImages = listingForm.images.filter((_, i) => i !== idx);
-                                setListingForm({ ...listingForm, images: newImages.length ? newImages : [''] });
-                              }}
-                              className="absolute inset-0 bg-red-500/80 text-white opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center font-black text-[10px] uppercase"
-                            >
-                              Xóa
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* Step 4: Fees & Description */}
-              {createStep === 4 && (
-                <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Tiền điện (đ/số)</label>
-                      <input 
-                        type="number"
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        value={listingForm.electricity_price}
-                        onChange={(e) => setListingForm({ ...listingForm, electricity_price: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Tiền nước (đ/khối)</label>
-                      <input 
-                        type="number"
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        value={listingForm.water_price}
-                        onChange={(e) => setListingForm({ ...listingForm, water_price: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Phí dịch vụ (đ/tháng)</label>
-                      <input 
-                        type="number"
-                        className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold"
-                        value={listingForm.service_fee}
-                        onChange={(e) => setListingForm({ ...listingForm, service_fee: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-black text-slate-900 uppercase tracking-widest mb-3">Mô tả chi tiết *</label>
-                    <textarea 
-                      className="w-full bg-slate-50 border-2 border-slate-100 rounded-3xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-semibold min-h-[160px] resize-none"
-                      placeholder="Nêu các ưu điểm của phòng, giờ giấc, quy định trọ..."
-                      value={listingForm.description}
-                      onChange={(e) => setListingForm({ ...listingForm, description: e.target.value })}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* Modal Footer Controls */}
-              <div className="mt-12 flex items-center justify-between border-t border-slate-100 pt-8">
-                <button 
-                  onClick={() => createStep > 1 && setCreateStep(createStep - 1)}
-                  className={`px-8 py-4 rounded-2xl font-black text-xs uppercase tracking-widest transition-all ${
-                    createStep > 1 ? 'text-slate-400 hover:bg-slate-50' : 'opacity-0 pointer-events-none'
-                  }`}
-                >
-                  Quay lại
-                </button>
-                <div className="flex gap-4">
-                  {createStep < 4 ? (
-                    <button 
-                      onClick={() => setCreateStep(createStep + 1)}
-                      className="bg-slate-900 text-white px-10 py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-primary transition-all shadow-xl shadow-slate-900/10 flex items-center gap-2"
-                    >
-                      Tiếp theo
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  ) : (
-                    <button 
-                      onClick={handleCreateListing}
-                      disabled={isSubmitting}
-                      className="bg-primary text-white px-12 py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-primary-hover transition-all shadow-xl shadow-orange-500/20 flex items-center gap-2"
-                    >
-                      {isSubmitting ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : <CheckCircle className="w-4 h-4" />}
-                      Hoàn tất & Đăng tin
+            {/* Modal */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+              className="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+            >
+              {/* Modal Header */}
+              <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-primary/5 to-transparent">
+                <div className="flex items-center gap-3">
+                  {addRoomStep === 2 && (
+                    <button onClick={() => setAddRoomStep(1)} className="p-2 hover:bg-slate-100 rounded-xl transition-colors text-slate-400 hover:text-slate-700">
+                      <ArrowLeft className="w-5 h-5" />
                     </button>
                   )}
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {/* MODAL SỬA SẢN PHẨM */}
-      {editingProduct && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-300">
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            className="bg-white rounded-[40px] w-full max-w-lg overflow-hidden shadow-2xl relative border border-slate-100"
-          >
-            <div className="p-10 border-b border-slate-50">
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-[10px] font-black text-primary uppercase tracking-widest bg-primary/10 px-3 py-1 rounded-full">Chỉnh sửa sản phẩm</span>
-                <button 
-                  onClick={() => setEditingProduct(null)}
-                  className="w-10 h-10 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-all"
-                >
-                  <Plus className="w-5 h-5 rotate-45" />
-                </button>
-              </div>
-              <h3 className="text-3xl font-black text-slate-900 font-display">Cập nhật thông tin</h3>
-              <p className="text-slate-500 font-medium mt-1">Thay đổi các thông tin hiển thị của sản phẩm tại cửa hàng.</p>
-            </div>
-            
-            <div className="p-10 space-y-8">
-              <div className="space-y-6">
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Tên sản phẩm *</label>
-                  <input 
-                    type="text" 
-                    className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-bold text-slate-900"
-                    value={productEditForm.title} 
-                    onChange={e => setProductEditForm({...productEditForm, title: e.target.value})} 
-                  />
-                </div>
-                
-                <div className="grid grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Giá bán (VND) *</label>
-                    <input 
-                      type="number" 
-                      className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-bold text-slate-900"
-                      value={productEditForm.price} 
-                      onChange={e => setProductEditForm({...productEditForm, price: Number(e.target.value)})} 
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Danh mục</label>
-                    <input 
-                      type="text" 
-                      className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-bold text-slate-900"
-                      value={productEditForm.category} 
-                      onChange={e => setProductEditForm({...productEditForm, category: e.target.value})} 
-                    />
+                    <h3 className="text-xl font-black text-slate-900 font-display">
+                      {addRoomStep === 1 ? 'Thêm phòng mới' : 'Thông tin phòng'}
+                    </h3>
+                    <p className="text-xs font-bold text-slate-400 mt-1">
+                      {addRoomStep === 1 ? 'Chọn từ bài đăng hoặc nhập thủ công' : 'Xác nhận và chỉnh sửa thông tin trước khi tạo'}
+                    </p>
                   </div>
                 </div>
-                
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Tình trạng sản phẩm</label>
-                  <input 
-                    type="text" 
-                    placeholder="Mới 99%, Đã qua sử dụng..."
-                    className="w-full bg-slate-50 border-2 border-slate-100 rounded-2xl px-6 py-4 outline-none focus:border-primary/30 transition-all font-bold text-slate-900"
-                    value={productEditForm.condition} 
-                    onChange={e => setProductEditForm({...productEditForm, condition: e.target.value})} 
-                  />
+                <button onClick={() => setShowAddRoomModal(false)} className="p-2 hover:bg-slate-100 rounded-xl transition-colors text-slate-400 hover:text-slate-700">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Step Indicator */}
+              <div className="px-8 py-4 flex items-center gap-3">
+                <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-widest ${addRoomStep >= 1 ? 'text-primary' : 'text-slate-300'}`}>
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] ${addRoomStep >= 1 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-400'}`}>1</div>
+                  Chọn nguồn
+                </div>
+                <div className={`flex-1 h-0.5 rounded ${addRoomStep >= 2 ? 'bg-primary' : 'bg-slate-100'}`} />
+                <div className={`flex items-center gap-2 text-xs font-black uppercase tracking-widest ${addRoomStep >= 2 ? 'text-primary' : 'text-slate-300'}`}>
+                  <div className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] ${addRoomStep >= 2 ? 'bg-primary text-white' : 'bg-slate-100 text-slate-400'}`}>2</div>
+                  Xác nhận
                 </div>
               </div>
 
-              <div className="pt-4 flex gap-4">
-                <button 
-                  onClick={() => setEditingProduct(null)}
-                  className="flex-1 py-5 rounded-3xl font-black text-xs uppercase tracking-widest text-slate-400 hover:bg-slate-50 transition-all"
-                >
-                  Hủy bỏ
-                </button>
-                <button 
-                  onClick={handleSaveProductEdit}
-                  disabled={isSavingProduct}
-                  className="flex-[2] py-5 bg-primary text-white rounded-3xl font-black text-xs uppercase tracking-widest hover:bg-primary-hover transition-all shadow-xl shadow-orange-500/20 flex items-center justify-center gap-3 active:scale-95"
-                >
-                  {isSavingProduct ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> : <CheckCircle className="w-5 h-5" />}
-                  Lưu thay đổi
+              {/* Modal Content */}
+              <div className="px-8 py-4 overflow-y-auto flex-1">
+                {addRoomStep === 1 && (
+                  <motion.div
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="flex flex-col gap-4"
+                  >
+                    {/* Manual Entry Option */}
+                    <button
+                      onClick={skipToManualEntry}
+                      className="w-full flex items-center gap-4 p-5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-primary hover:bg-primary/5 transition-all group text-left"
+                    >
+                      <div className="w-12 h-12 rounded-xl bg-slate-100 group-hover:bg-primary/10 flex items-center justify-center flex-shrink-0 transition-colors">
+                        <Edit3 className="w-5 h-5 text-slate-400 group-hover:text-primary transition-colors" />
+                      </div>
+                      <div>
+                        <p className="font-black text-slate-700 group-hover:text-primary transition-colors">Nhập thủ công</p>
+                        <p className="text-xs font-bold text-slate-400 mt-0.5">Tạo phòng mới với thông tin tùy chỉnh</p>
+                      </div>
+                    </button>
+
+                    {/* Listings to Import */}
+                    {listingsData.length > 0 && (
+                      <>
+                        <div className="flex items-center gap-3 mt-2">
+                          <Sparkles className="w-4 h-4 text-primary" />
+                          <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Hoặc chọn từ bài đăng của bạn</span>
+                        </div>
+                        <div className="flex flex-col gap-3">
+                          {listingsData.map((listing) => {
+                            const alreadyImported = roomsData.some(r => r.title === listing.title);
+                            return (
+                              <button
+                                key={listing.id}
+                                onClick={() => !alreadyImported && selectListingForRoom(listing)}
+                                disabled={alreadyImported}
+                                className={`w-full flex items-center gap-4 p-4 rounded-2xl border transition-all text-left ${
+                                  alreadyImported 
+                                    ? 'border-slate-100 bg-slate-50 opacity-60 cursor-not-allowed' 
+                                    : 'border-slate-200 hover:border-primary hover:shadow-md hover:bg-primary/5 group'
+                                }`}
+                              >
+                                <div className="w-16 h-16 rounded-xl overflow-hidden flex-shrink-0 border border-slate-100">
+                                  <img 
+                                    src={listing.image_url || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&q=80&w=200'}
+                                    alt={listing.title}
+                                    className="w-full h-full object-cover"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="font-bold text-slate-900 truncate group-hover:text-primary transition-colors">{listing.title}</p>
+                                  <p className="text-sm font-black text-primary mt-0.5">{Number(listing.price).toLocaleString()}đ</p>
+                                  <div className="flex items-center gap-3 mt-1">
+                                    {listing.area && <span className="text-[10px] font-bold text-slate-400">{listing.area}m²</span>}
+                                    {listing.type && <span className="text-[10px] font-bold text-slate-400">• {listing.type}</span>}
+                                    {listing.location && <span className="text-[10px] font-bold text-slate-400">• {listing.location}</span>}
+                                  </div>
+                                </div>
+                                <div className="flex-shrink-0">
+                                  {alreadyImported ? (
+                                    <span className="text-[10px] font-black text-green-600 bg-green-50 px-3 py-1.5 rounded-full uppercase tracking-widest">Đã tạo</span>
+                                  ) : (
+                                    <ChevronRight className="w-5 h-5 text-slate-300 group-hover:text-primary transition-colors" />
+                                  )}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    {listingsData.length === 0 && (
+                      <div className="text-center py-8">
+                        <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                          <ImageIcon className="w-8 h-8 text-slate-300" />
+                        </div>
+                        <p className="text-sm font-bold text-slate-400">Bạn chưa có bài đăng nào</p>
+                        <p className="text-xs text-slate-300 mt-1">Hãy nhập thủ công ở trên để tạo phòng</p>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+
+                {addRoomStep === 2 && (
+                  <motion.div
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    className="flex flex-col gap-5"
+                  >
+                    {selectedListingId && (
+                      <div className="flex items-center gap-2 px-4 py-3 bg-green-50 rounded-xl text-green-700 text-xs font-bold">
+                        <Sparkles className="w-4 h-4" />
+                        Thông tin đã được điền tự động từ bài đăng
+                      </div>
+                    )}
+
+                    {/* Image Preview */}
+                    {newRoomForm.image_url && (
+                      <div className="w-full h-48 rounded-2xl overflow-hidden border border-slate-100">
+                        <img src={newRoomForm.image_url} alt="Room" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                      {/* Title */}
+                      <div className="md:col-span-2 flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tên phòng *</label>
+                        <input
+                          type="text"
+                          value={newRoomForm.title}
+                          onChange={e => setNewRoomForm(f => ({ ...f, title: e.target.value }))}
+                          placeholder="VD: Phòng 101, Phòng A1..."
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                        />
+                      </div>
+
+                      {/* Price */}
+                      <div className="flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá thuê (VNĐ) *</label>
+                        <input
+                          type="number"
+                          value={newRoomForm.price}
+                          onChange={e => setNewRoomForm(f => ({ ...f, price: e.target.value }))}
+                          placeholder="VD: 3000000"
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                        />
+                      </div>
+
+                      {/* Area */}
+                      <div className="flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Diện tích (m²)</label>
+                        <input
+                          type="number"
+                          value={newRoomForm.area}
+                          onChange={e => setNewRoomForm(f => ({ ...f, area: e.target.value }))}
+                          placeholder="VD: 25"
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                        />
+                      </div>
+
+                      {/* Type */}
+                      <div className="flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Loại phòng</label>
+                        <select
+                          value={newRoomForm.type}
+                          onChange={e => setNewRoomForm(f => ({ ...f, type: e.target.value }))}
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none appearance-none"
+                        >
+                          <option value="Phòng trọ">Phòng trọ</option>
+                          <option value="Chung cư mini">Chung cư mini</option>
+                          <option value="Căn hộ">Căn hộ</option>
+                          <option value="Nhà nguyên căn">Nhà nguyên căn</option>
+                          <option value="Ký túc xá">Ký túc xá</option>
+                        </select>
+                      </div>
+
+                      {/* Utilities */}
+                      <div className="md:col-span-2 pt-4 border-t border-slate-100 mt-2">
+                        <div className="flex items-center gap-2 mb-4">
+                          <Zap className="w-5 h-5 text-primary" />
+                          <h4 className="font-black text-slate-900">Chi phí phụ & Phân tích rủi ro</h4>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                          <div className="flex flex-col gap-2">
+                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá điện (đ/kwh)</label>
+                            <div className="relative">
+                              <Zap className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-yellow-500" />
+                              <input
+                                type="number"
+                                value={newRoomForm.electricity_price}
+                                onChange={e => setNewRoomForm(f => ({ ...f, electricity_price: Number(e.target.value) }))}
+                                className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá nước (đ/khối)</label>
+                            <div className="relative">
+                              <Droplets className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-500" />
+                              <input
+                                type="number"
+                                value={newRoomForm.water_price}
+                                onChange={e => setNewRoomForm(f => ({ ...f, water_price: Number(e.target.value) }))}
+                                className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                              />
+                            </div>
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Phí dịch vụ (đ/tháng)</label>
+                            <div className="relative">
+                              <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-green-500" />
+                              <input
+                                type="number"
+                                value={newRoomForm.service_fee}
+                                onChange={e => setNewRoomForm(f => ({ ...f, service_fee: Number(e.target.value) }))}
+                                className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+
+                      {/* Status */}
+                      <div className="flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Trạng thái</label>
+                        <select
+                          value={newRoomForm.status}
+                          onChange={e => setNewRoomForm(f => ({ ...f, status: e.target.value }))}
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none appearance-none"
+                        >
+                          <option value="empty">Trống</option>
+                          <option value="occupied">Đang thuê</option>
+                          <option value="repairing">Đang sửa chữa</option>
+                        </select>
+                      </div>
+
+                      {/* Tenant Search by Phone - Required */}
+                      <div className="md:col-span-2 flex flex-col gap-3">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tìm người thuê bằng số điện thoại *</label>
+                        <div className="flex gap-3">
+                          <div className="relative flex-1">
+                            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                            <input
+                              type="tel"
+                              value={searchPhone}
+                              onChange={e => { setSearchPhone(e.target.value); setSearchError(''); }}
+                              onKeyDown={e => e.key === 'Enter' && searchTenantByPhone()}
+                              placeholder="VD: 0901234567"
+                              className={`w-full rounded-2xl border bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-12 transition-all outline-none ${
+                                searchError ? 'border-red-300' : foundTenant ? 'border-green-300' : 'border-slate-200'
+                              }`}
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={searchTenantByPhone}
+                            disabled={searchingTenant || !searchPhone.trim()}
+                            className="px-6 py-4 bg-slate-900 text-white font-black text-xs uppercase tracking-widest rounded-2xl hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                          >
+                            {searchingTenant ? (
+                              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                            ) : (
+                              <Search className="w-4 h-4" />
+                            )}
+                            Tìm
+                          </button>
+                        </div>
+
+                        {/* Search Error */}
+                        {searchError && (
+                          <div className="flex items-center gap-2 px-4 py-3 bg-red-50 rounded-xl text-red-600 text-xs font-bold border border-red-100">
+                            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                            {searchError}
+                          </div>
+                        )}
+
+                        {/* Found Tenant */}
+                        {foundTenant && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 5 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            className="flex items-center gap-4 p-4 bg-green-50 rounded-2xl border border-green-200"
+                          >
+                            <div className="w-12 h-12 rounded-xl overflow-hidden border-2 border-green-200 flex-shrink-0">
+                              <img
+                                src={foundTenant.avatar_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(foundTenant.full_name || 'U')}&background=random`}
+                                alt={foundTenant.full_name}
+                                className="w-full h-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-black text-slate-900 truncate">{foundTenant.full_name || 'Người dùng'}</p>
+                              <p className="text-xs font-bold text-slate-500">{foundTenant.phone}</p>
+                              {foundTenant.role && (
+                                <span className="text-[10px] font-black text-green-700 bg-green-100 px-2 py-0.5 rounded-full uppercase tracking-widest mt-1 inline-block">
+                                  {foundTenant.role === 'tenant' ? 'Người thuê' : foundTenant.role === 'landlord' ? 'Chủ trọ' : foundTenant.role}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex-shrink-0">
+                              <CheckCircle className="w-6 h-6 text-green-500" />
+                            </div>
+                          </motion.div>
+                        )}
+                      </div>
+
+                      {/* Image URL */}
+                      <div className="md:col-span-2 flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">URL Hình ảnh</label>
+                        <input
+                          type="url"
+                          value={newRoomForm.image_url}
+                          onChange={e => setNewRoomForm(f => ({ ...f, image_url: e.target.value }))}
+                          placeholder="https://..."
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                        />
+                      </div>
+
+                      {/* Note */}
+                      <div className="md:col-span-2 flex flex-col gap-2">
+                        <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Ghi chú</label>
+                        <textarea
+                          value={newRoomForm.note}
+                          onChange={e => setNewRoomForm(f => ({ ...f, note: e.target.value }))}
+                          placeholder="Ghi chú thêm về phòng (tùy chọn)"
+                          rows={3}
+                          className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none resize-none"
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              {addRoomStep === 2 && (
+                <div className="px-8 py-6 border-t border-slate-100 flex items-center justify-between bg-slate-50/50">
+                  <button
+                    onClick={() => setShowAddRoomModal(false)}
+                    className="px-6 py-3 rounded-xl text-sm font-bold text-slate-500 hover:bg-slate-100 transition-all"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    onClick={handleAddRoom}
+                    disabled={addingRoom || !newRoomForm.title || !newRoomForm.price || !newRoomForm.tenant_id}
+                    className="bg-primary text-white font-black uppercase tracking-widest text-xs py-4 px-8 rounded-2xl hover:bg-primary-hover transition-all shadow-lg shadow-orange-100 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {addingRoom ? (
+                      <>
+                        <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Đang tạo...
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="w-4 h-4" />
+                        Tạo phòng
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Room Modal */}
+      <AnimatePresence>
+        {showEditRoomModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 pb-20 sm:pb-6">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowEditRoomModal(false)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="relative w-full max-w-3xl bg-white rounded-[2rem] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            >
+              {/* Header */}
+              <div className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                <div>
+                  <h3 className="text-xl font-black text-slate-900 font-display">
+                    Chỉnh sửa phòng
+                  </h3>
+                  <p className="text-xs font-bold text-slate-400 mt-1">
+                    Cập nhật thông tin, giá thuê và chi phí phụ
+                  </p>
+                </div>
+                <button onClick={() => setShowEditRoomModal(false)} className="p-2 hover:bg-slate-100 rounded-xl transition-colors text-slate-400 hover:text-slate-700">
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
 
-      <Footer />
+              {/* Form Content */}
+              <div className="px-8 py-6 overflow-y-auto flex-1">
+                <div className="flex flex-col gap-5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    {/* Title */}
+                    <div className="md:col-span-2 flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Tên phòng *</label>
+                      <input
+                        type="text"
+                        value={editRoomForm.title}
+                        onChange={e => setEditRoomForm(f => ({ ...f, title: e.target.value }))}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                      />
+                    </div>
+
+                    {/* Price */}
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá thuê (VNĐ) *</label>
+                      <input
+                        type="number"
+                        value={editRoomForm.price}
+                        onChange={e => setEditRoomForm(f => ({ ...f, price: e.target.value }))}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                      />
+                    </div>
+
+                    {/* Area */}
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Diện tích (m²)</label>
+                      <input
+                        type="number"
+                        value={editRoomForm.area}
+                        onChange={e => setEditRoomForm(f => ({ ...f, area: e.target.value }))}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                      />
+                    </div>
+
+                    {/* Type */}
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Loại phòng</label>
+                      <select
+                        value={editRoomForm.type}
+                        onChange={e => setEditRoomForm(f => ({ ...f, type: e.target.value }))}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none appearance-none"
+                      >
+                        <option value="Phòng trọ">Phòng trọ</option>
+                        <option value="Chung cư mini">Chung cư mini</option>
+                        <option value="Căn hộ">Căn hộ</option>
+                        <option value="Nhà nguyên căn">Nhà nguyên căn</option>
+                        <option value="Ký túc xá">Ký túc xá</option>
+                      </select>
+                    </div>
+
+                    {/* Status */}
+                    <div className="flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Trạng thái</label>
+                      <select
+                        value={editRoomForm.status}
+                        onChange={e => setEditRoomForm(f => ({ ...f, status: e.target.value }))}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none appearance-none"
+                      >
+                        <option value="empty">Trống</option>
+                        <option value="occupied">Đang thuê</option>
+                        <option value="repairing">Đang sửa chữa</option>
+                      </select>
+                    </div>
+
+                    {/* Utilities */}
+                    <div className="md:col-span-2 pt-4 border-t border-slate-100 mt-2">
+                      <div className="flex items-center gap-2 mb-4">
+                        <Zap className="w-5 h-5 text-primary" />
+                        <h4 className="font-black text-slate-900">Chi phí phụ & Phân tích rủi ro</h4>
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div className="flex flex-col gap-2">
+                          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá điện (đ/kwh)</label>
+                          <div className="relative">
+                            <Zap className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-yellow-500" />
+                            <input
+                              type="number"
+                              value={editRoomForm.electricity_price}
+                              onChange={e => setEditRoomForm(f => ({ ...f, electricity_price: Number(e.target.value) }))}
+                              className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Giá nước (đ/khối)</label>
+                          <div className="relative">
+                            <Droplets className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-500" />
+                            <input
+                              type="number"
+                              value={editRoomForm.water_price}
+                              onChange={e => setEditRoomForm(f => ({ ...f, water_price: Number(e.target.value) }))}
+                              className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Phí dịch vụ (đ/tháng)</label>
+                          <div className="relative">
+                            <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-green-500" />
+                            <input
+                              type="number"
+                              value={editRoomForm.service_fee}
+                              onChange={e => setEditRoomForm(f => ({ ...f, service_fee: Number(e.target.value) }))}
+                              className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 pl-11 transition-all outline-none"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Image URL */}
+                    <div className="md:col-span-2 flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">URL Hình ảnh</label>
+                      <input
+                        type="url"
+                        value={editRoomForm.image_url}
+                        onChange={e => setEditRoomForm(f => ({ ...f, image_url: e.target.value }))}
+                        placeholder="https://..."
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none"
+                      />
+                    </div>
+
+                    {/* Note */}
+                    <div className="md:col-span-2 flex flex-col gap-2">
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Ghi chú thêm</label>
+                      <textarea
+                        value={editRoomForm.note}
+                        onChange={e => setEditRoomForm(f => ({ ...f, note: e.target.value }))}
+                        placeholder="VD: Phòng mới sửa chữa 2024..."
+                        rows={2}
+                        className="w-full rounded-2xl border border-slate-200 bg-slate-50 font-bold text-slate-700 focus:border-primary focus:ring-4 focus:ring-primary/10 p-4 transition-all outline-none resize-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="p-6 border-t border-slate-100 bg-slate-50/50 flex gap-4">
+                <button
+                  onClick={() => setShowEditRoomModal(false)}
+                  className="flex-1 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all bg-slate-200 text-slate-500 hover:bg-slate-300"
+                >
+                  Hủy
+                </button>
+                <button
+                  onClick={handleSaveRoomEdit}
+                  disabled={savingRoomEdit || !editRoomForm.title || !editRoomForm.price}
+                  className="flex-1 py-4 rounded-2xl font-black uppercase tracking-widest text-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-primary text-white hover:bg-primary-hover shadow-lg shadow-orange-100 flex justify-center items-center gap-2"
+                >
+                  {savingRoomEdit ? (
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  ) : (
+                    'Lưu thay đổi'
+                  )}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

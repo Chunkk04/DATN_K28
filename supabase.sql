@@ -78,21 +78,6 @@ CREATE TABLE public.messages (
   CONSTRAINT messages_conversation_id_fkey FOREIGN KEY (conversation_id) REFERENCES public.conversations(id),
   CONSTRAINT messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES auth.users(id)
 );
-CREATE TABLE public.products (
-  id uuid NOT NULL DEFAULT gen_random_uuid(),
-  owner_id uuid,
-  title text NOT NULL,
-  description text,
-  price bigint NOT NULL,
-  category text,
-  image_url text,
-  images ARRAY,
-  condition text,
-  status text DEFAULT 'available'::text,
-  created_at timestamp with time zone DEFAULT now(),
-  CONSTRAINT products_pkey PRIMARY KEY (id),
-  CONSTRAINT products_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id)
-);
 CREATE TABLE public.profiles (
   id uuid NOT NULL,
   full_name text,
@@ -130,21 +115,6 @@ CREATE TABLE public.rooms (
   service_fee bigint DEFAULT 150000,
   CONSTRAINT rooms_pkey PRIMARY KEY (id),
   CONSTRAINT rooms_owner_id_fkey FOREIGN KEY (owner_id) REFERENCES auth.users(id)
-);
-CREATE TABLE public.support_requests (
-  id uuid NOT NULL DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL,
-  room_id uuid NOT NULL,
-  landlord_id uuid NOT NULL,
-  title text NOT NULL,
-  description text NOT NULL,
-  status text DEFAULT 'pending'::text CHECK (status = ANY (ARRAY['pending'::text, 'processing'::text, 'resolved'::text])),
-  created_at timestamp with time zone DEFAULT now(),
-  updated_at timestamp with time zone DEFAULT now(),
-  CONSTRAINT support_requests_pkey PRIMARY KEY (id),
-  CONSTRAINT support_requests_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES auth.users(id),
-  CONSTRAINT support_requests_room_id_fkey FOREIGN KEY (room_id) REFERENCES public.rooms(id),
-  CONSTRAINT support_requests_landlord_id_fkey FOREIGN KEY (landlord_id) REFERENCES auth.users(id)
 );
 CREATE TABLE public.tenants (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
